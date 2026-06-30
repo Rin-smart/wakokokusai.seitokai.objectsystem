@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>和光国際高校生徒会本部物品管理システム</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="物品管理">
+    <meta name="mobile-web-app-capable" content="yes">
+    
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root { 
+            --loan-color: #0077cc; --return-color: #28a745; 
+            --alert-color: #ff9800; --danger-color: #dc3545; --bg: #f0f2f5;
+            --base-font-size: 16px; /* スマホ向けに基準サイズを最適化 */
+        }
+        body { 
+            font-family: 'Zen Maru Gothic', sans-serif; 
+            background: var(--bg); margin: 0; padding-bottom: 140px; 
+            transition: background 0.6s cubic-bezier(0.4, 0, 0.2, 1), font-size 0.3s ease; 
+            font-size: var(--base-font-size);
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent; /* タップ時の青いハイライトを消す */
+        }
+        body.mode-loan { background: #eef7ff; }
+        body.mode-return { background: #f0fff4; }
+
+        .container { max-width: 600px; margin: 0 auto; padding: 15px; }
+        
+        @keyframes entrance { from { opacity: 0; transform: translateY(30px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        @keyframes modalIn { from { opacity: 0; transform: scale(0.9) translateY(50px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        @keyframes pulseAlert { 0% { box-shadow: 0 0 0 0px rgba(255,152,0,0.4); } 70% { box-shadow: 0 0 0 12px rgba(255,152,0,0); } 100% { box-shadow: 0 0 0 0px rgba(255,152,0,0); } }
+        @keyframes bounceClick { 0% { transform: scale(1); } 50% { transform: scale(0.95); } 100% { transform: scale(1); } }
+
+        .card { 
+            background: white; border-radius: 24px; padding: 20px; 
+            box-shadow: 0 8px 30px rgba(0,0,0,0.05); margin-bottom: 20px;
+            animation: entrance 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.1) both;
+        }
+        .card:nth-child(1) { animation-delay: 0.05s; }
+        .card:nth-child(2) { animation-delay: 0.1s; }
+        .card:nth-child(3) { animation-delay: 0.15s; }
+
+        #time-alert { 
+            display: none; background: var(--alert-color); color: white; 
+            text-align: center; padding: 15px; font-size: 1.2em; 
+            margin-bottom: 15px; border-radius: 18px; font-weight: bold;
+            animation: pulseAlert 2s infinite;
+        }
+
+        .info-card { border-left: 6px solid var(--loan-color); }
+        .unreturned-card { border-left: 6px solid var(--danger-color); }
+        .unreturned-list { list-style: none; padding: 0; margin: 10px 0 0 0; max-height: 200px; overflow-y: auto; }
+        .unreturned-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px dashed #eee; font-size: 0.9em; }
+        .unreturned-item:last-child { border-bottom: none; }
+        .badge-danger { background: #fff0f0; color: var(--danger-color); padding: 4px 10px; border-radius: 12px; font-size: 0.8em; font-weight: bold; text-align: right; max-width: 60%; }
+
+        .banner { color: white; text-align: center; padding: 18px; border-radius: 18px; margin-bottom: 20px; font-size: 1.5em; font-weight: bold; transition: 0.5s; box-shadow: 0 6px 15px rgba(0,0,0,0.08); }
+        
+        .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 20px; }
+        .tab { padding: 12px 2px; text-align: center; background: #e6e6e6; border-radius: 14px; cursor: pointer; font-size: 0.85em; font-weight: bold; transition: 0.3s; }
+        .tab.active { background: #333; color: white; transform: translateY(-3px); box-shadow: 0 6px 12px rgba(0,0,0,0.1); }
+
+        select, input, textarea { 
+            width: 100%; padding: 16px; border-radius: 16px; border: 3px solid #eee; 
+            font-size: 1.05em; margin-bottom: 12px; font-family: inherit; font-weight: bold;
+            box-sizing: border-box; transition: 0.3s ease; background: #fafafa;
+        }
+        select:focus, input:focus { border-color: var(--loan-color); background: white; outline: none; }
+
+        .grid { display: grid; grid-template-columns: 1fr; gap: 12px; } /* スマホで見やすいよう1列（リスト形式）に変更 */
+        .tile { border: 3px solid #eee; border-radius: 20px; padding: 16px; display: flex; align-items: center; justify-content: space-between; background: white; transition: 0.3s; position: relative; }
+        
+        /* スマホ連打時のズーム防止 */
+        .btn-q { 
+            width: 50px; height: 50px; border-radius: 15px; border: none; 
+            background: #f0f0f0; font-size: 1.8em; cursor: pointer; transition: 0.1s; 
+            display: flex; align-items: center; justify-content: center; 
+            touch-action: manipulation; 
+        }
+        .btn-q:active { transform: scale(0.9); background: #e0e0e0; }
+
+        .btn-submit { 
+            width: 100%; padding: 20px; border-radius: 50px; border: none; 
+            font-size: 1.4em; color: white; cursor: pointer; margin-top: 20px; 
+            font-weight: bold; box-shadow: 0 8px 20px rgba(0,0,0,0.12); transition: 0.3s;
+            touch-action: manipulation;
+        }
+        .btn-submit:active { animation: bounceClick 0.3s; }
+
+        /* 設定オーバーレイ */
+        #settings-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 5000; overflow-y: auto; background: rgba(0,0,0,0.4); backdrop-filter: blur(8px);
+        }
+        .settings-content { 
+            background: #fdfdfd; width: 88%; max-width: 500px; margin: 20px auto; 
+            border-radius: 28px; padding: 25px; box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+            animation: modalIn 0.4s ease forwards;
+        }
+        .config-item { margin-bottom: 20px; border-bottom: 2px solid #f0f0f0; padding-bottom: 15px; }
+        .config-item:last-child { border: none; }
+        .config-item label { display: block; margin-bottom: 8px; font-weight: bold; color: #444; font-size: 1em; }
+
+        /* 固定フッターナビゲーション */
+        #footer-nav { position: fixed; bottom: 0; width: 100%; display: flex; background: rgba(255,255,255,0.96); backdrop-filter: blur(15px); box-shadow: 0 -4px 20px rgba(0,0,0,0.06); z-index: 1000; padding-bottom: env(safe-area-inset-bottom); }
+        .nav-item { flex: 1; text-align: center; padding: 20px; cursor: pointer; font-weight: bold; font-size: 1.2em; transition: 0.3s; position: relative; }
+        .active-loan { color: var(--loan-color); }
+        .active-loan::after { content:''; position:absolute; top:0; left:25%; right:25%; height:5px; background:var(--loan-color); border-radius:0 0 8px 8px; }
+        .active-return { color: var(--return-color); }
+        .active-return::after { content:''; position:absolute; top:0; left:25%; right:25%; height:5px; background:var(--return-color); border-radius:0 0 8px 8px; }
+
+        #gear-icon { 
+            position: fixed; top: 20px; right: 20px; z-index: 4000; cursor: pointer; 
+            font-size: 1.8em; background: white; width: 50px; height: 50px; 
+            display: flex; align-items: center; justify-content: center; border-radius: 50%; 
+            box-shadow: 0 6px 15px rgba(0,0,0,0.1); transition: 0.4s;
+        }
+
+        .overlay-loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.85); display: none; justify-content: center; align-items: center; z-index: 7000; font-size: 1.6em; font-weight: bold; }
+    </style>
+</head>
+<body class="mode-loan">
+
+<div id="loader" class="overlay-loader">⌛ 送信中...</div>
+
+<div id="gear-icon" onclick="openSettings()">⚙️</div>
+
+<div class="container">
+    <div id="time-alert">⚠️ 締め切り時刻が近づいています！</div>
+
+    <div id="app-body">
+        <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <div id="clock" style="font-size: 1.8em; font-weight: bold; color: #333; letter-spacing: -1px;">00:00:00</div>
+            <div style="font-size: 0.75em; color: #bbb; text-align: right; font-weight: bold;">PREMIUM Ver 4.0 (Mobile)</div>
+        </header>
+
+        <div id="info-box" class="card info-card" style="display: none;">
+            <div style="font-weight: bold; color: var(--loan-color); font-size: 1.05em;">📢 お知らせ</div>
+            <div id="info-text" style="margin-top: 8px; font-size: 0.9em; white-space: pre-wrap; line-height: 1.5; color: #444;"></div>
+        </div>
+
+        <div id="unreturned-box" class="card unreturned-card" style="display: none;">
+            <div style="font-weight: bold; color: var(--danger-color); font-size: 1.05em;">⚠️ 未返却の団体・物品一覧</div>
+            <ul id="unreturned-list" class="unreturned-list"></ul>
+        </div>
+
+        <div id="mode-banner" class="banner" style="background:var(--loan-color);">📥 物品貸出 モード</div>
+
+        <div class="card">
+            <div class="tabs">
+                <div id="t-class" class="tab active" onclick="setUT('class')">クラス</div>
+                <div id="t-vun" class="tab" onclick="setUT('vun')">文実</div>
+                <div id="t-comm" class="tab" onclick="setUT('comm')">委員会</div>
+                <div id="t-club" class="tab" onclick="setUT('club')">部活</div>
+            </div>
+
+            <div id="selectors">
+                <div id="vun-area" style="display:none;">
+                    <label style="font-size: 0.8em; color: #888;">役割選択</label><select id="vun-role" onchange="check()"></select>
+                </div>
+                <div id="comm-area" style="display:none;">
+                    <label style="font-size: 0.8em; color: #888;">委員会選択</label><select id="comm-name" onchange="check()"></select>
+                </div>
+                <div id="club-area" style="display:none;">
+                    <label style="font-size: 0.8em; color: #888;">部活動選択</label><select id="club-name" onchange="check()"></select>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <select id="grade" onchange="check()"><option>1年</option><option>2年</option><option>3年</option></select>
+                    <select id="hr" onchange="check()"></select>
+                </div>
+                <select id="no" onchange="check()">
+                    <option value="">出席番号を選択</option>
+                    <script>for(let i=1;i<=40;i++)document.write(`<option value="${i}">${i}番</option>`)</script>
+                </select>
+            </div>
+        </div>
+
+        <div class="card">
+            <button id="btn-all-return" style="display:none; width:100%; padding:15px; border-radius:16px; border:3px dashed var(--return-color); background:none; color:var(--return-color); font-weight:bold; margin-bottom:15px; cursor:pointer; font-size:1em;" onclick="fillAllReturnQty()">✅ 全て借用数分入力する</button>
+            <div id="item-grid" class="grid"></div>
+            <button id="sub-btn" class="btn-submit" style="background:var(--loan-color)" onclick="submit()">貸出を確定する</button>
+        </div>
+    </div>
+</div>
+
+<div id="settings-overlay">
+    <div class="settings-content">
+        <h2 style="font-size: 1.8em; margin-bottom: 25px; border-left: 8px solid #333; padding-left: 15px;">⚙️ 詳細設定</h2>
+        
+        <div class="config-item">
+            <label>📢 トップ画面のお知らせ</label>
+            <textarea id="set-info-text" rows="3" placeholder="例：貸出は16:30までに行ってください。"></textarea>
+        </div>
+
+        <div class="config-item">
+            <label>🔠 文字の大きさ調整</label>
+            <input type="range" id="set-font-size" min="14" max="24" value="16" oninput="applyFontSize(this.value)">
+            <div style="text-align:right; font-weight:bold; color:var(--loan-color);"><span id="font-val">16</span>px</div>
+        </div>
+
+        <div class="config-item">
+            <label>⏰ 警告開始時刻</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <input type="number" id="set-alert-h" value="17" style="margin-bottom:0;" min="0" max="23"> 時
+                <input type="number" id="set-alert-m" value="30" style="margin-bottom:0;" min="0" max="59"> 分
+            </div>
+        </div>
+
+        <div class="config-item">
+            <label>🏫 クラス（組）の最大数</label>
+            <input type="number" id="set-hr-max" value="8">
+        </div>
+
+        <div class="config-item">
+            <label>🤝 委員会名リスト（カンマ区切り）</label>
+            <textarea id="set-comm-list" rows="2"></textarea>
+        </div>
+
+        <div class="config-item">
+            <label>🎨 部活動名リスト（カンマ区切り）</label>
+            <textarea id="set-club-list" rows="2"></textarea>
+        </div>
+
+        <button class="btn-submit" style="background:#333; margin-top:10px;" onclick="closeSettings()">設定を保存して閉じる</button>
+        <button onclick="document.getElementById('settings-overlay').style.display='none'" style="width:100%; background:none; border:none; color:#bbb; margin-top:15px; cursor:pointer; font-weight:bold;">変更せずに戻る</button>
+    </div>
+</div>
+
+<div id="footer-nav">
+    <div id="n-loan" class="nav-item active-loan" onclick="setM('loan')">📥 貸出</div>
+    <div id="n-return" class="nav-item" onclick="setM('return')">📤 返却</div>
+</div>
+
+<script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbxlCn-V8fymykATO1KHMVEKiw_nzz1Wlo7QogClgj7Qb6JF83g4_CHOKj4qzKhQ1Puy/exec";
+    
+    let LISTS = {
+        vun: ["OP･ED", "体育館ステージ", "装飾", "門制作", "野外ステージ", "後夜祭","バンド","本部"],
+        comm: ["図書委員会", "国際理解委員会", "放送委員会","生活委員会"],
+        club: ["茶道部", "美術部", "吹奏楽部", "演劇部", "写真部", "情報技術研究部", "ハンドメイド部"]
+    };
+
+    let state = { 
+        mode:'loan', ut:'class', items:[], userLoans:{}, 
+        config: { alertH: 17, alertM: 30, hrMax: 8, fontSize: 16, infoText: "【生徒会からのお知らせ】\n物品を返却する際は、数量に間違いがないか確認した上で確定ボタンを押してください。" }
+    };
+
+    function applyFontSize(val) {
+        document.documentElement.style.setProperty('--base-font-size', val + 'px');
+        document.getElementById('font-val').innerText = val;
+        state.config.fontSize = val;
+    }
+
+    function initLists() {
+        const fill = (id, list) => {
+            const el = document.getElementById(id);
+            if(!el) return;
+            el.innerHTML = '<option value="">▼ 選択してください</option>' + 
+                           list.map(item => `<option value="${item}">${item}</option>`).join('');
+        };
+        fill('vun-role', LISTS.vun);
+        fill('comm-name', LISTS.comm);
+        fill('club-name', LISTS.club);
+
+        const hrEl = document.getElementById('hr');
+        hrEl.innerHTML = '';
+        for(let i=1; i<=state.config.hrMax; i++) {
+            hrEl.innerHTML += `<option>${i}組</option>`;
+        }
+    }
+
+    function openSettings() {
+        document.getElementById('set-info-text').value = state.config.infoText;
+        document.getElementById('settings-overlay').style.display = 'block';
+    }
+
+    function closeSettings() {
+        state.config.alertH = parseInt(document.getElementById('set-alert-h').value);
+        state.config.alertM = parseInt(document.getElementById('set-alert-m').value);
+        state.config.hrMax = parseInt(document.getElementById('set-hr-max').value);
+        state.config.infoText = document.getElementById('set-info-text').value;
+        
+        LISTS.comm = document.getElementById('set-comm-list').value.split(',').map(s => s.trim()).filter(s => s !== "");
+        LISTS.club = document.getElementById('set-club-list').value.split(',').map(s => s.trim()).filter(s => s !== "");
+
+        initLists();
+        renderInfo();
+        document.getElementById('settings-overlay').style.display = 'none';
+        alert("設定を適用しました ✨");
+    }
+
+    function renderInfo() {
+        const infoBox = document.getElementById('info-box');
+        const infoText = document.getElementById('info-text');
+        if (state.config.infoText.trim() !== "") {
+            infoText.innerText = state.config.infoText;
+            infoBox.style.display = 'block';
+        } else {
+            infoBox.style.display = 'none';
+        }
+    }
+
+    async function fetchUnreturnedData() {
+        const unreturnedBox = document.getElementById('unreturned-box');
+        const unreturnedList = document.getElementById('unreturned-list');
+        
+        try {
+            const res = await fetch(`${API_URL}?action=getAllLoans`);
+            if (!res.ok) throw new Error();
+            const allLoans = await res.json();
+            
+            let html = "";
+            let count = 0;
+
+            for (const user in allLoans) {
+                let itemsStr = [];
+                for (const item in allLoans[user]) {
+                    if (allLoans[user][item] > 0) {
+                        itemsStr.push(`${item}×${allLoans[user][item]}`);
+                    }
+                }
+                if (itemsStr.length > 0) {
+                    count++;
+                    html += `
+                        <li class="unreturned-item">
+                            <span style="font-weight:bold; color:#333; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">👤 ${user}</span>
+                            <span class="badge-danger">${itemsStr.join(', ')}</span>
+                        </li>
+                    `;
+                }
+            }
+
+            if (count > 0) {
+                unreturnedList.innerHTML = html;
+                unreturnedBox.style.display = 'block';
+            } else {
+                unreturnedBox.style.display = 'none';
+            }
+        } catch (e) {
+            unreturnedBox.style.display = 'none';
+        }
+    }
+
+    function setUT(t){
+        state.ut = t;
+        ['class', 'vun', 'comm', 'club'].forEach(id => {
+            document.getElementById('t-'+id).className = (t === id) ? 'tab active' : 'tab';
+        });
+        document.getElementById('vun-area').style.display = (t==='vun')?'block':'none';
+        document.getElementById('comm-area').style.display = (t==='comm')?'block':'none';
+        document.getElementById('club-area').style.display = (t==='club')?'block':'none';
+        check();
+    }
+
+    function setM(m){
+        state.mode=m;
+        document.body.className='mode-'+m;
+        document.getElementById('mode-banner').innerText = m==='loan'?'📥 物品貸出 モード':'📤 物品返却 モード';
+        document.getElementById('mode-banner').style.background = m==='loan'?'var(--loan-color)':'var(--return-color)';
+        document.getElementById('sub-btn').innerText = m==='loan'?'貸出を確定する':'返却を確定する';
+        document.getElementById('sub-btn').style.background = m==='loan'?'var(--loan-color)':'var(--return-color)';
+        document.getElementById('btn-all-return').style.display = m==='return'?'block':'none';
+        
+        document.getElementById('n-loan').className = m==='loan'?'nav-item active-loan':'nav-item';
+        document.getElementById('n-return').className = m==='return'?'nav-item active-return':'nav-item';
+        render();
+    }
+
+    function fillAllReturnQty() {
+        state.items.forEach((it, i) => {
+            const borrowed = state.userLoans[it.name] || 0;
+            const el = document.getElementById(`q-${i}`);
+            if(el) el.innerText = borrowed;
+        });
+    }
+
+    async function check(){
+        const u = getU();
+        if(!document.getElementById('no').value) return;
+        document.getElementById('loader').style.display='flex';
+        try {
+            const res = await fetch(`${API_URL}?action=getUserLoans&user=${encodeURIComponent(u)}`);
+            state.userLoans = await res.json();
+        } catch(e) { console.error(e); }
+        document.getElementById('loader').style.display='none';
+        render();
+    }
+
+    function getU(){
+        const g = document.getElementById('grade').value;
+        const h = document.getElementById('hr').value;
+        const n = document.getElementById('no').value;
+        const base = `${g}${h}(${n}番)`;
+        if(state.ut === 'vun') return `文実[${document.getElementById('vun-role').value}] ${base}`;
+        if(state.ut === 'comm') return `委員会[${document.getElementById('comm-name').value}] ${base}`;
+        if(state.ut === 'club') return `部活[${document.getElementById('club-name').value}] ${base}`;
+        return base;
+    }
+
+    function render(){
+        const grid = document.getElementById('item-grid');
+        grid.innerHTML = state.items.map((it, i)=>{
+            const l = state.userLoans[it.name]||0;
+            if(state.mode==='return' && l<=0) return '';
+            return `
+                <div class="tile">
+                    <div style="flex:1; padding-right:10px; text-align:left;">
+                        <div style="font-weight:bold; font-size:1.1em; color:#222;">${it.name}</div>
+                        <div style="color:#888; font-size:0.85em; margin-top:2px;">在庫: ${it.stock}</div>
+                        ${l>0?`<span style="display:inline-block; color:var(--danger-color); font-size:0.75em; font-weight:bold; background:#fff0f0; padding:2px 8px; border-radius:8px; margin-top:4px;">借用中: ${l}</span>`:''}
+                    </div>
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <button class="btn-q" onclick="q(${i},-1)">-</button>
+                        <span id="q-${i}" style="font-size:1.8em; font-weight:bold; min-width:35px; text-align:center;">0</span>
+                        <button class="btn-q" onclick="q(${i},1)">+</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function q(i, d){ 
+        const el = document.getElementById(`q-${i}`);
+        let v = parseInt(el.innerText)+d;
+        if(v<0) v=0;
+        if(state.mode==='loan' && v>state.items[i].stock) return;
+        if(state.mode==='return' && v>(state.userLoans[state.items[i].name]||0)) return;
+        el.innerText = v;
+    }
+
+    async function submit(){
+        const u = getU();
+        if(!document.getElementById('no').value) return alert("出席番号が未選択です");
+        const items = [];
+        state.items.forEach((it, i)=>{
+            const v = parseInt(document.getElementById(`q-${i}`)?.innerText || 0);
+            if(v>0) items.push({name:it.name, qty:v});
+        });
+        if(items.length===0) return alert("数量を1つ以上入力してください");
+        
+        document.getElementById('loader').style.display='flex';
+        try {
+            await fetch(API_URL, {method:'POST', body:JSON.stringify({user:u, type:state.mode, items:items})});
+            alert("✨ 登録完了しました");
+            location.reload();
+        } catch(e) { alert("通信エラー"); document.getElementById('loader').style.display='none'; }
+    }
+
+    function updateTime(){
+        const now = new Date();
+        const h = now.getHours();
+        const m = now.getMinutes();
+        document.getElementById('clock').innerText = now.toLocaleTimeString();
+        
+        const currentTotal = h * 60 + m;
+        const alertTotal = state.config.alertH * 60 + state.config.alertM;
+        document.getElementById('time-alert').style.display = (currentTotal >= alertTotal) ? 'block' : 'none';
+    }
+
+    async function init(){
+        document.getElementById('set-comm-list').value = LISTS.comm.join(', ');
+        document.getElementById('set-club-list').value = LISTS.club.join(', ');
+        
+        initLists();
+        renderInfo();
+        
+        try {
+            const res = await fetch(`${API_URL}?action=getItems`);
+            state.items = await res.json();
+            render();
+        } catch(e) { console.error("Data Fetch Error"); }
+        
+        fetchUnreturnedData();
+        setInterval(updateTime, 1000);
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
